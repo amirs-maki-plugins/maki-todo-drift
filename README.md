@@ -1,0 +1,53 @@
+# maki-todo-drift
+
+Nudges a [maki](https://github.com/tontinton/maki) agent back to
+`todo_write` when it stops updating an open todo list. When a list with
+open items exists and DRIFT_CALLS (3) tool calls pass without a
+`todo_write`, a one-line footer is appended to the result of the
+3rd call:
+
+```
+[todo] 3 tool calls since your last todo_write. In progress: "wire the runner". 1 pending. If a step finished, mark it completed and set the next in_progress.
+```
+
+The counter re-arms after each footer, so an agent that keeps ignoring
+the reminder is reminded every 3 calls.
+
+## Install
+
+Declare it in your global `init.lua` (`~/.config/maki/init.lua`), then
+restart maki and accept the install prompt:
+
+```lua
+maki.pack.add({
+  { src = "https://github.com/amirs-maki-plugins/maki-todo-drift", version = "v1.0.0" },
+})
+```
+
+Requires maki 0.5.3 or newer. Update with `/packupdate maki-todo-drift`.
+
+## Behavior
+
+- Arms only after a `todo_write` whose list still has an `in_progress`
+  or `pending` item; a fully completed list disarms it.
+- Counts every tool call except the arming `todo_write`; failed
+  `todo_write` calls do not reset or disarm anything.
+- State is per session and per turn: a turn boundary or session exit
+  drops the count, so a stale list never nags the next turn. After a
+  `/reload` or session load it stays dormant until the next
+  `todo_write`.
+- The footer lands on the result of the threshold call itself, not the
+  one after: the `tool.*.output` layer counts the call in flight,
+  which is still finishing when the footer is written.
+- No permissions: the plugin only listens to events and layers tool
+  output; it never reads files or starts processes.
+
+## Tests
+
+`lua/todo_drift_spec.lua` holds the pure-logic contract, run through
+maki's `/spec` after installing (the module loads the `maki` global, so
+plain `lua` cannot execute it directly).
+
+## Tuning
+
+Edit `DRIFT_CALLS` at the top of `lua/todo_drift.lua` and `/reload`.

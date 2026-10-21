@@ -1,0 +1,106 @@
+-- todo_drift: nudges the model back to todo_write when a list with open
+-- items goes stale. ToolDone (main task only; subagent envelopes fire
+-- nothing) counts calls since the last todo_write and snapshots its list.
+-- A tool.*.output layer then appends a one-line footer to the result of
+-- the DRIFT_CALLS-th call (the layer runs before that call's ToolDone, so
+-- it counts the call in flight), and re-arms, so a model that keeps
+-- ignoring it is reminded every DRIFT_CALLS calls. State is event-built, so after a
+-- /reload or session load the detector stays dormant until the next
+-- todo_write.
+
+local DRIFT_CALLS = 3
+
+-- state[session_id] = { calls = n, items = <last todo_write todos> };
+-- an entry exists exactly while the last list still had open items.
+local state = {}
+
+local function open_items(items)
+  local current, pending = nil, 0
+  for _, it in ipairs(items or {}) do
+    if it.status == "in_progress" then
+      current = it.content
+    elseif it.status == "pending" then
+      pending = pending + 1
+    end
+  end
+  return current, pending
+end
+
+local function footer(calls, current, pending)
+  local line = string.format("[todo] %d tool calls since your last todo_write.", calls)
+  if current then
+    line = line .. ' In progress: "' .. current .. '".'
+  end
+  return line .. string.format(" %d pending.", pending)
+    .. " If a step finished, mark it completed and set the next in_progress."
+end
+
+-- Pure half of the ToolDone handler: the entry to keep after one call.
+local function ingest(entry, data)
+  if data.tool == "todo_write" then
+    if data.is_error or type(data.input) ~= "table" or type(data.input.todos) ~= "table" then
+      return entry
+    end
+    local items = data.input.todos
+    local current, pending = open_items(items)
+    if current == nil and pending == 0 then
+      return nil
+    end
+    return { calls = 0, items = items }
+  end
+  if entry == nil then
+    return nil
+  end
+  return { calls = entry.calls + 1, items = entry.items }
+end
+
+-- counts the call in flight: the slot wraps output before ToolDone fires
+-- for that call, so on the Nth call the entry holds N-1.
+local function due(entry)
+  return entry ~= nil and entry.calls + 1 >= DRIFT_CALLS
+end
+
+maki.api.set_slot("tool.*.output", function(prev, out, ctx)
+  local entry = state[ctx.session_id or ""]
+  if entry and ctx.tool ~= "todo_write" and due(entry) then
+    local current, pending = open_items(entry.items)
+    local text = footer(entry.calls + 1, current, pending)
+    out.text = out.text ~= nil and out.text ~= "" and (out.text .. "\n\n" .. text) or text
+    -- -1, not 0: the in-flight call's ToolDone increments right after and
+    -- must land back at 0, keeping the every-DRIFT_CALLS rhythm.
+    entry.calls = -1
+    maki.log.debug("todo_drift: footer on " .. tostring(ctx.tool))
+  end
+  return prev(out, ctx)
+end)
+
+maki.api.create_autocmd("ToolDone", {
+  callback = function(ev)
+    local sid = ev.data and ev.data.session_id or ""
+    state[sid] = ingest(state[sid], ev.data)
+  end,
+})
+
+-- Same lifetimes the todo panel keeps: a turn boundary or a session exit
+-- drops the list, so a stale count never nags the next turn.
+maki.api.create_autocmd({ "TurnEnd", "SessionReset", "SessionEnd" }, {
+  callback = function(ev)
+    local sid = ev.data and ev.data.session_id or ""
+    if ev.event == "TurnEnd" and ev.data.cancel_reason then
+      return
+    end
+    state[sid] = nil
+  end,
+})
+
+maki.log.info("todo_drift: loaded")
+
+return {
+  _test = {
+    DRIFT_CALLS = DRIFT_CALLS,
+    ingest = ingest,
+    open_items = open_items,
+    footer = footer,
+    due = due,
+  },
+}

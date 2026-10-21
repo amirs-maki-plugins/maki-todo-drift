@@ -1,0 +1,76 @@
+-- todo_drift_spec: pure-logic cases for the todo_drift plugin.
+-- Run with /spec. Everything here goes through the _test seam, so no slot
+-- is layered and no autocmd fired.
+
+local t = require("todo_drift")._test
+local ingest = t.ingest
+local ITEMS = {
+  { content = "write the plugin", status = "completed" },
+  { content = "wire the runner", status = "in_progress" },
+  { content = "dry-run it", status = "pending" },
+}
+
+local function tool_done(tool, input, is_error)
+  return { tool = tool, input = input, is_error = is_error or false }
+end
+
+local function entry_with(calls)
+  return { calls = calls, items = ITEMS }
+end
+
+local cases = {}
+
+cases.no_list_means_no_counting = function(check)
+  check.eq(ingest(nil, tool_done("read", { path = "/x" })), nil)
+end
+
+cases.plain_calls_count_only_while_a_list_is_open = function(check)
+  local e = ingest(entry_with(2), tool_done("read", { path = "/x" }))
+  check.eq(e.calls, 3)
+  check.eq(e.items, ITEMS)
+end
+
+cases.todo_write_resets_and_snapshots = function(check)
+  local e = ingest(entry_with(3), tool_done("todo_write", { todos = ITEMS }))
+  check.eq(e.calls, 0)
+  check.eq(#e.items, 3)
+end
+
+cases.todo_write_without_open_items_drops_the_entry = function(check)
+  local done = { { content = "all set", status = "completed" } }
+  check.eq(ingest(entry_with(3), tool_done("todo_write", { todos = done })), nil)
+end
+
+cases.failed_todo_write_keeps_the_previous_entry = function(check)
+  local e = ingest(entry_with(3), tool_done("todo_write", { todos = ITEMS }, true))
+  check.eq(e.calls, 3)
+end
+
+cases.todo_write_without_input_keeps_the_previous_entry = function(check)
+  local e = ingest(entry_with(3), tool_done("todo_write", nil))
+  check.eq(e.calls, 3)
+end
+
+cases.open_items_picks_current_and_pending = function(check)
+  local current, pending = t.open_items(ITEMS)
+  check.eq(current, "wire the runner")
+  check.eq(pending, 1)
+  check.eq(t.open_items(nil), nil)
+end
+
+cases.footer_names_the_current_step = function(check)
+  local text = t.footer(4, "wire the runner", 1)
+  check.has(text, "4 tool calls")
+  check.has(text, '"wire the runner"')
+  check.has(text, "1 pending")
+end
+
+cases.due_fires_on_the_threshold_call_itself = function(check)
+  -- The slot sees N-1 completed calls when wrapping the Nth call's output.
+  check.eq(t.due(entry_with(t.DRIFT_CALLS - 2)), false)
+  check.eq(t.due(entry_with(t.DRIFT_CALLS - 1)), true)
+  check.eq(t.due(entry_with(t.DRIFT_CALLS)), true)
+  check.eq(t.due(nil), false)
+end
+
+return { cases = cases, name = "todo_drift" }
