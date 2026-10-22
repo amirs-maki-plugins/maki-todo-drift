@@ -39,14 +39,29 @@ Requires maki 0.5.3 or newer. Update with `/packupdate maki-todo-drift`.
 - The footer lands on the result of the threshold call itself, not the
   one after: the `tool.*.output` layer counts the call in flight,
   which is still finishing when the footer is written.
-- No permissions: the plugin only listens to events and layers tool
-  output; it never reads files or starts processes.
+- Declares every permission: layering `tool.*` wraps tools that
+  declare no capability, which costs every permission, and a package
+  that does not hold one is silently skipped when the slot fires. The
+  plugin itself only listens to events and layers tool output; it
+  never reads files or starts processes at runtime.
+
+## Layout
+
+```
+plugin/todo_drift.lua    entrypoint maki runs at startup: loads the
+                         module and registers /todo-drift-spec
+lua/todo_drift.lua       the plugin (slot + autocmds)
+lua/todo_drift_spec.lua  pure-logic spec cases
+```
+
+A package's `lua/` dir is only on its own require path, not the
+global config's, which is why the spec command lives in the package.
 
 ## Tests
 
-`lua/todo_drift_spec.lua` holds the pure-logic contract, run through
-maki's `/spec` after installing (the module loads the `maki` global, so
-plain `lua` cannot execute it directly).
+`lua/todo_drift_spec.lua` holds the pure-logic contract. Run it with
+`/todo-drift-spec` after installing (the module loads the `maki`
+global, so plain `lua` cannot execute it directly).
 
 ## Tuning
 
