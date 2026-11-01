@@ -82,14 +82,18 @@ maki.api.create_autocmd("ToolDone", {
 })
 
 -- Same lifetimes the todo panel keeps: a turn boundary or a session exit
--- drops the list, so a stale count never nags the next turn.
+-- drops the list, so a stale count never nags the next turn. A cancelled
+-- turn keeps it, since the list is still the plan the user stopped.
+local function keeps_on(ev)
+  return ev.event == "TurnEnd" and ev.data and ev.data.reason == "cancelled"
+end
+
 maki.api.create_autocmd({ "TurnEnd", "SessionReset", "SessionEnd" }, {
   callback = function(ev)
-    local sid = ev.data and ev.data.session_id or ""
-    if ev.event == "TurnEnd" and ev.data.cancel_reason then
+    if keeps_on(ev) then
       return
     end
-    state[sid] = nil
+    state[(ev.data or {}).session_id or ""] = nil
   end,
 })
 
@@ -102,5 +106,6 @@ return {
     open_items = open_items,
     footer = footer,
     due = due,
+    keeps_on = keeps_on,
   },
 }

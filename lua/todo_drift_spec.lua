@@ -73,4 +73,10 @@ cases.due_fires_on_the_threshold_call_itself = function(check)
   check.eq(t.due(nil), false)
 end
 
+cases.a_cancelled_turn_keeps_the_list = function(check)
+  check.eq(t.keeps_on({ event = "TurnEnd", data = { reason = "cancelled" } }), true)
+  check.eq(t.keeps_on({ event = "TurnEnd", data = { reason = "finished" } }), false)
+  check.eq(t.keeps_on({ event = "SessionReset", data = {} }), false)
+end
+
 return { cases = cases, name = "todo_drift" }
