@@ -8,7 +8,13 @@
 -- /reload or session load the detector stays dormant until the next
 -- todo_write.
 
-local DRIFT_CALLS = 3
+local DEFAULT_CALLS = 3
+local MIN_CALLS = 1
+local MAX_CALLS = 50
+
+-- opts.calls is how many tool calls pass before the footer lands.
+-- opts.enabled is the /todo-drift on/off switch.
+local opts = { calls = DEFAULT_CALLS, enabled = true }
 
 -- state[session_id] = { calls = n, items = <last todo_write todos> };
 -- an entry exists exactly while the last list still had open items.
@@ -56,11 +62,15 @@ end
 
 -- counts the call in flight: the slot wraps output before ToolDone fires
 -- for that call, so on the Nth call the entry holds N-1.
-local function due(entry)
-  return entry ~= nil and entry.calls + 1 >= DRIFT_CALLS
+local function due(entry, calls)
+  calls = calls or opts.calls
+  return entry ~= nil and entry.calls + 1 >= calls
 end
 
 maki.api.set_slot("tool.*.output", function(prev, out, ctx)
+  if not opts.enabled then
+    return prev(out, ctx)
+  end
   local entry = state[ctx.session_id or ""]
   if entry and ctx.tool ~= "todo_write" and due(entry) then
     local current, pending = open_items(entry.items)
@@ -76,6 +86,9 @@ end)
 
 maki.api.create_autocmd("ToolDone", {
   callback = function(ev)
+    if not opts.enabled then
+      return
+    end
     local sid = ev.data and ev.data.session_id or ""
     state[sid] = ingest(state[sid], ev.data)
   end,
@@ -97,11 +110,46 @@ maki.api.create_autocmd({ "TurnEnd", "SessionReset", "SessionEnd" }, {
   end,
 })
 
+local function set_enabled(enabled)
+  opts.enabled = enabled
+  if not enabled then
+    state = {}
+  end
+  maki.ui.flash("todo_drift: " .. (enabled and "on" or "off"))
+end
+
+maki.api.register_command({
+  name = "/todo-drift",
+  description = "Toggle the todo reminder or set its call threshold: /todo-drift [on|off|<calls>]",
+  nargs = "?",
+  handler = function(copts)
+    local arg = (copts.fargs or {})[1]
+    if arg == nil then
+      set_enabled(not opts.enabled)
+      return
+    end
+    if arg == "on" or arg == "off" then
+      set_enabled(arg == "on")
+      return
+    end
+    local n = tonumber(arg)
+    if not n or n % 1 ~= 0 or n < MIN_CALLS or n > MAX_CALLS then
+      maki.ui.flash("todo_drift: use /todo-drift [on|off|" .. MIN_CALLS .. "-" .. MAX_CALLS .. "]")
+      return
+    end
+    opts.calls = n
+    maki.ui.flash("todo_drift: remind after " .. n .. " calls")
+  end,
+})
+
 maki.log.info("todo_drift: loaded")
 
 return {
   _test = {
-    DRIFT_CALLS = DRIFT_CALLS,
+    DEFAULT_CALLS = DEFAULT_CALLS,
+    MIN_CALLS = MIN_CALLS,
+    MAX_CALLS = MAX_CALLS,
+    opts = opts,
     ingest = ingest,
     open_items = open_items,
     footer = footer,

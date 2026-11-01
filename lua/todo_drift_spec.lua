@@ -67,9 +67,9 @@ end
 
 cases.due_fires_on_the_threshold_call_itself = function(check)
   -- The slot sees N-1 completed calls when wrapping the Nth call's output.
-  check.eq(t.due(entry_with(t.DRIFT_CALLS - 2)), false)
-  check.eq(t.due(entry_with(t.DRIFT_CALLS - 1)), true)
-  check.eq(t.due(entry_with(t.DRIFT_CALLS)), true)
+  check.eq(t.due(entry_with(t.DEFAULT_CALLS - 2)), false)
+  check.eq(t.due(entry_with(t.DEFAULT_CALLS - 1)), true)
+  check.eq(t.due(entry_with(t.DEFAULT_CALLS)), true)
   check.eq(t.due(nil), false)
 end
 
@@ -77,6 +77,11 @@ cases.a_cancelled_turn_keeps_the_list = function(check)
   check.eq(t.keeps_on({ event = "TurnEnd", data = { reason = "cancelled" } }), true)
   check.eq(t.keeps_on({ event = "TurnEnd", data = { reason = "finished" } }), false)
   check.eq(t.keeps_on({ event = "SessionReset", data = {} }), false)
+end
+
+cases.a_custom_threshold_moves_the_due_call = function(check)
+  check.eq(t.due(entry_with(3), 5), false)
+  check.eq(t.due(entry_with(4), 5), true)
 end
 
 return { cases = cases, name = "todo_drift" }

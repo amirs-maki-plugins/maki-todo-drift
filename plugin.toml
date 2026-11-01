@@ -10,3 +10,8 @@ net = true
 run = true
 env = true
 agent = true
+# The layer may read and change the result text it wraps, and ToolDone
+# carries the call input.
+session_read = true
+session_write = true
+session_settings = true

@@ -2,16 +2,17 @@
 
 Nudges a [maki](https://github.com/tontinton/maki) agent back to
 `todo_write` when it stops updating an open todo list. When a list with
-open items exists and DRIFT_CALLS (3) tool calls pass without a
-`todo_write`, a one-line footer is appended to the result of the
-3rd call:
+open items exists and the threshold (3 by default) of tool calls pass
+without a `todo_write`, a one-line footer is appended to the result of
+that call:
 
 ```
 [todo] 3 tool calls since your last todo_write. In progress: "wire the runner". 1 pending. If a step finished, mark it completed and set the next in_progress.
 ```
 
 The counter re-arms after each footer, so an agent that keeps ignoring
-the reminder is reminded every 3 calls.
+the reminder is reminded every threshold calls. `/todo-drift` toggles
+the reminder, and `/todo-drift <calls>` sets the threshold (1 to 50).
 
 ## Install
 
@@ -65,4 +66,6 @@ global, so plain `lua` cannot execute it directly).
 
 ## Tuning
 
-Edit `DRIFT_CALLS` at the top of `lua/todo_drift.lua` and `/reload`.
+`/todo-drift <calls>` sets the threshold. `/todo-drift on` and
+`/todo-drift off` enable or disable the reminder. The setting lasts
+until `/reload`.
