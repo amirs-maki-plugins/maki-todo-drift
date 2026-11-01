@@ -138,7 +138,8 @@ maki.api.register_command({
       return
     end
     opts.calls = n
-    maki.ui.flash("todo_drift: remind after " .. n .. " calls")
+    opts.enabled = true
+    maki.ui.flash("todo_drift: on, remind after " .. n .. " calls")
   end,
 })
 

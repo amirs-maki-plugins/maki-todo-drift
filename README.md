@@ -66,6 +66,6 @@ global, so plain `lua` cannot execute it directly).
 
 ## Tuning
 
-`/todo-drift <calls>` sets the threshold. `/todo-drift on` and
-`/todo-drift off` enable or disable the reminder. The setting lasts
+`/todo-drift <calls>` sets the threshold and enables the reminder.
+`/todo-drift on` and `/todo-drift off` enable or disable it. The setting lasts
 until `/reload`.
