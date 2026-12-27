@@ -58,11 +58,25 @@ cases.open_items_picks_current_and_pending = function(check)
   check.eq(t.open_items(nil), nil)
 end
 
-cases.footer_names_the_current_step = function(check)
-  local text = t.footer(4, "wire the runner", 1)
-  check.has(text, "4 tool calls")
+cases.reminder_names_the_current_step = function(check)
+  local text = t.reminder(12, "wire the runner", 1)
+  check.has(text, "12 calls")
   check.has(text, '"wire the runner"')
   check.has(text, "1 pending")
+  check.has(text, "Call todo_write now")
+end
+
+cases.default_threshold_is_ten = function(check)
+  check.eq(t.DEFAULT_CALLS, 10)
+  check.eq(t.due(entry_with(8)), false)
+  check.eq(t.due(entry_with(9)), true)
+end
+
+cases.subagent_round_adds_five_calls = function(check)
+  local e = t.subagent_round(entry_with(2))
+  check.eq(e.calls, 2 + t.SUBAGENT_CALLS)
+  check.eq(e.items, ITEMS)
+  check.eq(t.subagent_round(nil), nil)
 end
 
 cases.due_fires_on_the_threshold_call_itself = function(check)

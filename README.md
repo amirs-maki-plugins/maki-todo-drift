@@ -2,15 +2,18 @@
 
 Nudges a [maki](https://github.com/tontinton/maki) agent back to
 `todo_write` when it stops updating an open todo list. When a list with
-open items exists and the threshold (3 by default) of tool calls pass
-without a `todo_write`, a one-line footer is appended to the result of
-that call:
+open items exists and the threshold (10 by default) of calls pass without
+a `todo_write`, the plugin sends a one-line reminder as a message:
 
 ```
-[todo] 3 tool calls since your last todo_write. In progress: "wire the runner". 1 pending. If a step finished, mark it completed and set the next in_progress.
+[todo] Your todo list is stale: about 10 calls since your last todo_write. Current step: "wire the runner". 1 pending. Call todo_write now: mark finished steps completed and the current step in_progress.
 ```
 
-The counter re-arms after each footer, so an agent that keeps ignoring
+In the TUI the reminder goes through `maki.session.notify`, so it lands
+as a user observation message on the next request. With no live session
+(headless, ACP) it is appended to the tool result instead.
+
+The counter re-arms after each reminder, so an agent that keeps ignoring
 the reminder is reminded every threshold calls. `/todo-drift` toggles
 the reminder, and `/todo-drift <calls>` sets the threshold (1 to 50).
 
@@ -21,7 +24,7 @@ restart maki and accept the install prompt:
 
 ```lua
 maki.pack.add({
-  { src = "https://github.com/amirs-maki-plugins/maki-todo-drift", version = "v1.0.0" },
+  { src = "https://github.com/amirs-maki-plugins/maki-todo-drift", version = "v1.3.0" },
 })
 ```
 
@@ -31,20 +34,24 @@ Requires maki 0.7.0 or newer. Update with `/packupdate maki-todo-drift`.
 
 - Arms only after a `todo_write` whose list still has an `in_progress`
   or `pending` item; a fully completed list disarms it.
-- Counts every tool call except the arming `todo_write`; failed
-  `todo_write` calls do not reset or disarm anything.
+- Counts every main-task tool call except the arming `todo_write`;
+  failed `todo_write` calls do not reset or disarm anything.
+- A subagent fires no tool events, so each subagent `TurnComplete`
+  counts as 5 calls. This keeps the reminder working in workflow turns
+  without hooking every subagent tool call.
 - State is per session and per turn: a turn boundary or session exit
   drops the count, so a stale list never nags the next turn. After a
   `/reload` or session load it stays dormant until the next
   `todo_write`.
-- The footer lands on the result of the threshold call itself, not the
-  one after: the `tool.*.output` layer counts the call in flight,
-  which is still finishing when the footer is written.
+- The reminder fires on the threshold call itself, not the one after:
+  the `tool.*.output` layer counts the call in flight, which is still
+  finishing when the reminder is written.
 - Declares every permission: layering `tool.*` wraps tools that
   declare no capability, which costs every permission, and a package
   that does not hold one is silently skipped when the slot fires. The
-  plugin itself only listens to events and layers tool output; it
-  never reads files or starts processes at runtime.
+  plugin listens to events, layers tool output, and sends session
+  messages (`session_write`); it never reads files or starts processes
+  at runtime.
 
 ## Layout
 
